@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>veiled.kt — Veiled Kotlin 2.0 SDK Guide</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0b0d14; --card: #141824; --accent: #7c6cff; --text: #e6e9f2; --muted: #9aa3b8; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
+    main { max-width: 860px; margin: 0 auto; padding: 3rem 1.5rem; }
+    h1 { font-size: 2.2rem; margin-bottom: 0.25rem; }
+    h2 { margin-top: 2.25rem; border-bottom: 1px solid #242a3d; padding-bottom: 0.4rem; }
+    p.lead { color: var(--muted); font-size: 1.1rem; }
+    .card { background: var(--card); border: 1px solid #242a3d; border-radius: 10px; padding: 1.25rem; margin: 1rem 0; }
+    pre { background: #0f1320; padding: 1rem; border-radius: 8px; overflow-x: auto; border: 1px solid #22283a; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92rem; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    ul { padding-left: 1.3rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>veiled.kt</h1>
+    <p class="lead">Zero-dependency Kotlin 2.0 / JDK 21 SDK for Veiled Bot API v10, Raw Gateway v10 (<code>zlib-stream</code>), Ed25519 Interactions, and Kord migration.</p>
+
+    <div class="card">
+      <strong>Key Capabilities</strong>
+      <ul>
+        <li><code>VeiledRestClient</code> — Full REST v10 coverage with automatic <code>429 Retry-After</code> backoff, URL-encoded <code>X-Audit-Log-Reason</code>, and multipart uploads.</li>
+        <li><code>VeiledGatewayClient</code> — Raw WebSocket Gateway v10 with <code>java.util.zip.Inflater</code> <code>zlib-stream</code> decompression, <code>HELLO</code>, <code>IDENTIFY</code>, <code>HEARTBEAT</code>/<code>ACK</code>, <code>RESUME</code>, <code>REQUEST_GUILD_MEMBERS</code>, and <code>VOICE_STATE_UPDATE</code>.</li>
+        <li><code>VeiledInteractionVerifier</code> — Native JDK 21 <code>Signature.getInstance("Ed25519")</code> verification.</li>
+        <li><code>VeiledKordCompat</code> — Zero-code-change URL rewriter for migrating Kord / Ktor bots to <code>api.veiled.lol</code>, <code>gateway.veiled.lol</code>, and <code>cdn.veiled.lol</code>.</li>
+      </ul>
+    </div>
+
+    <h2>1. REST API v10</h2>
+    <pre><code>VeiledRestClient(System.getenv("VEILED_BOT_TOKEN")).use { rest -&gt;
+    val me = rest.getCurrentUser()
+    rest.createMessage("400001", "Hello ${me["username"]}!")
+}</code></pre>
+
+    <h2>2. Raw Gateway v10</h2>
+    <pre><code>val intents = (1 shl 0) or (1 shl 9)
+VeiledGatewayClient(token, intents).use { gw -&gt;
+    gw.onDispatch { event, data -&gt; println("$event -&gt; $data") }
+    gw.connect().join()
+}</code></pre>
+
+    <h2>3. Ed25519 Interaction Verification</h2>
+    <pre><code>val verifier = VeiledInteractionVerifier(publicKeyHex)
+if (!verifier.verify(sigHeader, timestampHeader, rawBody)) {
+    // Return HTTP 401 Unauthorized
+}</code></pre>
+
+    <h2>4. Kord Drop-In Compatibility</h2>
+    <pre><code>import lol.veiled.kt.compat.VeiledKordCompat
+
+val restUrl = VeiledKordCompat.rewriteUrl("https://discord.com/api/v10/users/@me")
+val gwUrl = VeiledKordCompat.GATEWAY_URL
+val cdnUrl = VeiledKordCompat.CDN_BASE</code></pre>
+
+    <p style="margin-top: 3rem; color: var(--muted);">
+      Source: <a href="https://github.com/veiled-official/veiled.kt">github.com/veiled-official/veiled.kt</a> &middot; Licensed under MIT.
+    </p>
+  </main>
+</body>
+</html>
