@@ -510,6 +510,17 @@ class VeiledConformanceTest {
             VeiledKordCompat.rewriteUrl("wss://gateway.discord.gg/?v=10&encoding=json&compress=zlib-stream"),
         )
         assertEquals(
+            "wss://gateway.veiled.lol/?v=10&encoding=json",
+            VeiledKordCompat.rewriteUrl("wss://gateway-us-east1-b.discord.gg/?v=10&encoding=json"),
+        )
+        assertEquals(
+            "ws://127.0.0.1:4915/?v=10&encoding=json",
+            VeiledKordCompat.rewriteUrl(
+                "wss://gateway-us-east1-c.discord.gg/?v=10&encoding=json",
+                gatewayBase = "ws://127.0.0.1:4915",
+            ),
+        )
+        assertEquals(
             "https://cdn.veiled.lol/avatars/100/hash.png",
             VeiledKordCompat.rewriteUrl("https://cdn.discordapp.com/avatars/100/hash.png"),
         )
