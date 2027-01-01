@@ -84,3 +84,5 @@ docker run --rm -v "$PWD:/src" -w /src gradle:8.10-jdk21 gradle test check
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+The optional `Deploy Guide` workflow runs only when the repository variable `GITHUB_PAGES_ENABLED` is set to `true`; enable GitHub Pages and that variable before expecting a Pages deployment.
