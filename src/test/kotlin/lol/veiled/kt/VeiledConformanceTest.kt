@@ -509,4 +509,13 @@ class VeiledConformanceTest {
             VeiledKordCompat.rewriteUrl("https://example.com/unchanged"),
         )
     }
+    @Test
+    fun `gateway restores validated session before connection`() {
+        VeiledGatewayClient("test-token", 1).use { gateway ->
+            gateway.restoreSession("session", 42)
+            assertEquals("session", gateway.sessionId)
+            assertEquals(42L, gateway.sequence)
+            org.junit.jupiter.api.assertThrows<IllegalArgumentException> { gateway.restoreSession("", -1) }
+        }
+    }
 }
