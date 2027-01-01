@@ -9,6 +9,8 @@ Built exclusively on the Kotlin standard library and JDK 21 (`java.net.http.Http
 
 ## Installation (Gradle Kotlin DSL)
 
+The Maven Central coordinate is reserved for the registry release. Until it is published, download the JAR from the matching GitHub Release or build locally with `gradle publishToMavenLocal`.
+
 ```kotlin
 dependencies {
     implementation("lol.veiled:veiled-kt:1.0.0")
@@ -82,3 +84,5 @@ docker run --rm -v "$PWD:/src" -w /src gradle:8.10-jdk21 gradle test check
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+The optional `Deploy Guide` workflow runs only when the repository variable `GITHUB_PAGES_ENABLED` is set to `true`; enable GitHub Pages and that variable before expecting a Pages deployment.
