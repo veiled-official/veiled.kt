@@ -9,6 +9,8 @@ Built exclusively on the Kotlin standard library and JDK 21 (`java.net.http.Http
 
 ## Installation (Gradle Kotlin DSL)
 
+The Maven Central coordinate is reserved for the registry release. Until it is published, download the JAR from the matching GitHub Release or build locally with `gradle publishToMavenLocal`.
+
 ```kotlin
 dependencies {
     implementation("lol.veiled:veiled-kt:1.0.0")
