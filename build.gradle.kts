@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     kotlin("jvm") version "2.3.20"
     `maven-publish`
+    signing
 }
 
 group = "lol.veiled"
@@ -23,6 +24,7 @@ java {
         languageVersion.set(JavaLanguageVersion.of(21))
     }
     withSourcesJar()
+    withJavadocJar()
 }
 
 kotlin {
@@ -55,6 +57,16 @@ tasks.test {
     }
 }
 
+tasks.jar {
+    from("LICENSE") {
+        into("META-INF")
+    }
+}
+
+tasks.named<Jar>("javadocJar") {
+    from("README.md")
+}
+
 publishing {
     publications {
         create<MavenPublication>("maven") {
@@ -62,6 +74,41 @@ publishing {
             groupId = "lol.veiled"
             artifactId = "veiled-kt"
             version = project.version.toString()
+
+            pom {
+                name.set("Veiled Kotlin SDK")
+                description.set("Zero-dependency Kotlin 2.3 / JDK 21 SDK for the Veiled Bot API v10, Raw Gateway v10 (zlib-stream), Ed25519 interaction verification, and Kord compatibility.")
+                url.set("https://github.com/veiled-official/veiled.kt")
+
+                licenses {
+                    license {
+                        name.set("MIT License")
+                        url.set("https://opensource.org/licenses/MIT")
+                    }
+                }
+
+                developers {
+                    developer {
+                        id.set("veiled-official")
+                        name.set("Veiled Contributors")
+                        url.set("https://veiled.lol")
+                    }
+                }
+
+                scm {
+                    connection.set("scm:git:https://github.com/veiled-official/veiled.kt.git")
+                    developerConnection.set("scm:git:ssh://git@github.com:veiled-official/veiled.kt.git")
+                    url.set("https://github.com/veiled-official/veiled.kt")
+                }
+            }
         }
+    }
+}
+
+val signingKey = providers.environmentVariable("MAVEN_GPG_PRIVATE_KEY").orNull
+if (!signingKey.isNullOrBlank()) {
+    signing {
+        useInMemoryPgpKeys(signingKey, providers.environmentVariable("MAVEN_GPG_PASSPHRASE").orNull)
+        sign(publishing.publications["maven"])
     }
 }

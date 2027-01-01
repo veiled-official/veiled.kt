@@ -117,6 +117,13 @@ public class VeiledGatewayClient @JvmOverloads constructor(
 
     public val heartbeatAckCount: Int get() = heartbeatAckCountRef.get()
 
+    public fun restoreSession(sessionId: String, sequence: Long) {
+        require(sessionId.isNotBlank() && sequence >= 0)
+        check(webSocketRef.get() == null) { "Restore session before connecting" }
+        sessionIdRef.set(sessionId)
+        sequenceRef.set(sequence)
+    }
+
     public fun onDispatch(listener: (eventName: String, data: Map<String, Any?>) -> Unit) {
         dispatchListeners.add(listener)
     }
@@ -216,7 +223,12 @@ public class VeiledGatewayClient @JvmOverloads constructor(
                     heartbeatIntervalMsRef.set(interval)
                     startHeartbeatTimer(interval)
                 }
-                sendIdentify()
+                val session = sessionIdRef.get()
+                if (session != null && sequenceRef.get() >= 0) {
+                    sendResume(session, sequenceRef.get())
+                } else {
+                    sendIdentify()
+                }
             }
 
             OP_HEARTBEAT -> sendHeartbeat()
@@ -258,11 +270,19 @@ public class VeiledGatewayClient @JvmOverloads constructor(
         heartbeatTaskRef.getAndSet(next)?.cancel(false)
     }
 
+    public fun closeForResume() {
+        closeWithCode(4000)
+    }
+
     override fun close() {
+        closeWithCode(WebSocket.NORMAL_CLOSURE)
+    }
+
+    private fun closeWithCode(code: Int) {
         heartbeatTaskRef.getAndSet(null)?.cancel(true)
         webSocketRef.getAndSet(null)?.let { ws ->
             try {
-                ws.sendClose(WebSocket.NORMAL_CLOSURE, "closing").join()
+                ws.sendClose(code, "closing").join()
             } catch (_: RuntimeException) {
                 ws.abort()
             }
@@ -276,6 +296,7 @@ public class VeiledGatewayClient @JvmOverloads constructor(
         private val textBuffer = StringBuilder()
 
         override fun onOpen(webSocket: WebSocket) {
+            webSocketRef.set(webSocket)
             webSocket.request(1)
         }
 

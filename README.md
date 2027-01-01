@@ -3,7 +3,7 @@
 [![CI](https://github.com/veiled-official/veiled.kt/actions/workflows/ci.yml/badge.svg)](https://github.com/veiled-official/veiled.kt/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Official **zero-dependency Kotlin 2.0 / JDK 21 SDK** for the [Veiled](https://veiled.lol) Bot API v10 and Raw Gateway v10.
+Official **zero-dependency Kotlin 2.3 (2.3.20) / JDK 21 SDK** for the [Veiled](https://veiled.lol) Bot API v10 and Raw Gateway v10.
 
 Built exclusively on the Kotlin standard library and JDK 21 (`java.net.http.HttpClient`, `java.net.http.WebSocket`, `java.util.zip.Inflater`, `java.security.Signature("Ed25519")`). No Ktor, no Jackson, no Netty, no BouncyCastle required.
 
@@ -73,12 +73,24 @@ Constants exposed on `VeiledKordCompat`:
 gradle test check
 ```
 
-Or with Docker (`gradle:8.10-jdk21`):
+Or with Docker (`gradle:9.5-jdk21`, matching Gradle `9.5.0` used in CI):
 
 ```bash
-docker run --rm -v "$PWD:/src" -w /src gradle:8.10-jdk21 gradle test check
+docker run --rm -v "$PWD:/src" -w /src gradle:9.5-jdk21 gradle test check
 ```
 
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Maven Central releases
+
+Pushing a `v*` tag builds and tests the SDK, signs the Maven publication, publishes `lol.veiled:veiled-kt` through the Sonatype Central Portal, and creates a GitHub Release with JARs and checksums. Verify the `lol.veiled` namespace in the Central Portal before releasing.
+
+Configure these GitHub Actions repository or organization secrets for `veiled-official/veiled.kt`.
+
+- `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD` are the generated Central Portal user token credentials.
+- `MAVEN_GPG_PRIVATE_KEY` is the ASCII-armored private release key whose public key is available on a public key server.
+- `MAVEN_GPG_PASSPHRASE` is the private key passphrase.
+
+The workflow fails before publishing if a secret is missing. Local `gradle publishToMavenLocal` works without secrets. Publishing to Central requires the same environment variables and `gradle publishAggregationToCentralPortal`. Published versions cannot be replaced.

@@ -26,3 +26,31 @@ jobs:
 
       - name: Build, Compile Examples, and Run JUnit 5 Conformance Tests
         run: gradle test check --no-daemon --warning-mode=all
+
+      - name: Release packaging dry-run (publishToMavenLocal)
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle publishToMavenLocal --no-daemon
+          version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' build.gradle.kts | head -n1 | tr -d '\r')"
+          test -n "$version"
+          repo_dir="$HOME/.m2/repository/lol/veiled/veiled-kt/${version}"
+          test -s "${repo_dir}/veiled-kt-${version}.jar"
+          test -s "${repo_dir}/veiled-kt-${version}-sources.jar"
+          test -s "${repo_dir}/veiled-kt-${version}-javadoc.jar"
+          test -s "${repo_dir}/veiled-kt-${version}.pom"
+          jar tf "${repo_dir}/veiled-kt-${version}.jar" | grep -Fx "META-INF/LICENSE" >/dev/null
+
+      - name: Verify signed Central bundle without publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$(mktemp -d)"
+          chmod 700 "$GNUPGHOME"
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          gpg --batch --passphrase '' --quick-generate-key 'Veiled CI <ci@example.invalid>' rsa2048 sign 1d
+          export MAVEN_GPG_PRIVATE_KEY="$(gpg --batch --armor --export-secret-keys)"
+          export MAVEN_GPG_PASSPHRASE=''
+          gradle publishToMavenLocal --no-daemon
+          python3 scripts/central_bundle.py "$HOME/.m2/repository" build/central-bundle.zip
+          unzip -t build/central-bundle.zip
