@@ -82,3 +82,15 @@ docker run --rm -v "$PWD:/src" -w /src gradle:9.5-jdk21 gradle test check
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Maven Central releases
+
+Pushing a `v*` tag builds and tests the SDK, signs the Maven publication, publishes `lol.veiled:veiled-kt` through the Sonatype Central Portal, and creates a GitHub Release with JARs and checksums. Verify the `lol.veiled` namespace in the Central Portal before releasing.
+
+Configure these GitHub Actions repository or organization secrets for `veiled-official/veiled.kt`.
+
+- `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD` are the generated Central Portal user token credentials.
+- `MAVEN_GPG_PRIVATE_KEY` is the ASCII-armored private release key whose public key is available on a public key server.
+- `MAVEN_GPG_PASSPHRASE` is the private key passphrase.
+
+The workflow fails before publishing if a secret is missing. Local `gradle publishToMavenLocal` works without secrets. Publishing to Central requires the same environment variables and `gradle publishAggregationToCentralPortal`. Published versions cannot be replaced.

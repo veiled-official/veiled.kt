@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     kotlin("jvm") version "2.3.20"
     `maven-publish`
+    signing
 }
 
 group = "lol.veiled"
@@ -62,6 +63,10 @@ tasks.jar {
     }
 }
 
+tasks.named<Jar>("javadocJar") {
+    from("README.md")
+}
+
 publishing {
     publications {
         create<MavenPublication>("maven") {
@@ -97,5 +102,13 @@ publishing {
                 }
             }
         }
+    }
+}
+
+val signingKey = providers.environmentVariable("MAVEN_GPG_PRIVATE_KEY").orNull
+if (!signingKey.isNullOrBlank()) {
+    signing {
+        useInMemoryPgpKeys(signingKey, providers.environmentVariable("MAVEN_GPG_PASSPHRASE").orNull)
+        sign(publishing.publications["maven"])
     }
 }
