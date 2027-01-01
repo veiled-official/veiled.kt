@@ -14,7 +14,7 @@ public object VeiledKordCompat {
     )
 
     private val DISCORD_GATEWAY_PATTERN = Regex(
-        """^wss?://gateway\.discord\.gg(?=/|\?|$)""",
+        """^wss?://gateway(?:-[a-z0-9-]+)?\.discord(?:app)?\.(?:gg|com)(?=/|\?|$)""",
         RegexOption.IGNORE_CASE,
     )
 
