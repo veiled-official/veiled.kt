@@ -8,10 +8,19 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.OutputStream
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
 import java.security.KeyPairGenerator
+import java.security.MessageDigest
 import java.security.Signature
+import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.Deflater
@@ -516,6 +525,186 @@ class VeiledConformanceTest {
             assertEquals("session", gateway.sessionId)
             assertEquals(42L, gateway.sequence)
             org.junit.jupiter.api.assertThrows<IllegalArgumentException> { gateway.restoreSession("", -1) }
+        }
+    }
+
+    @Test
+    fun `live loopback WebSocket Gateway handshake HELLO IDENTIFY READY HEARTBEAT ACK zlib-stream and clean close`() {
+        val wsGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+        val receivedPayloads = CopyOnWriteArrayList<Map<String, Any?>>()
+        val receivedCloseCode = AtomicInteger(-1)
+        val serverDone = CountDownLatch(1)
+
+        fun writeWsFrame(out: OutputStream, opcode: Int, payload: ByteArray) {
+            out.write(0x80 or (opcode and 0x0F))
+            val len = payload.size
+            when {
+                len <= 125 -> out.write(len)
+                len <= 65535 -> {
+                    out.write(126)
+                    out.write((len ushr 8) and 0xFF)
+                    out.write(len and 0xFF)
+                }
+                else -> {
+                    out.write(127)
+                    val l = len.toLong()
+                    for (shift in 56 downTo 0 step 8) {
+                        out.write(((l ushr shift) and 0xFFL).toInt())
+                    }
+                }
+            }
+            out.write(payload)
+            out.flush()
+        }
+
+        fun sendZlibJson(out: OutputStream, deflater: Deflater, json: String) {
+            deflater.setInput(json.toByteArray(StandardCharsets.UTF_8))
+            val compressed = ByteArrayOutputStream()
+            val buf = ByteArray(1024)
+            while (true) {
+                val n = deflater.deflate(buf, 0, buf.size, Deflater.SYNC_FLUSH)
+                if (n <= 0) break
+                compressed.write(buf, 0, n)
+            }
+            writeWsFrame(out, 0x2, compressed.toByteArray())
+        }
+
+        fun readWsFrame(input: DataInputStream): Pair<Int, ByteArray> {
+            val b1 = input.readUnsignedByte()
+            val b2 = input.readUnsignedByte()
+            val opcode = b1 and 0x0F
+            val masked = (b2 and 0x80) != 0
+            val len = when (val rawLen = b2 and 0x7F) {
+                126 -> input.readUnsignedShort()
+                127 -> input.readLong().toInt()
+                else -> rawLen
+            }
+            val mask = if (masked) ByteArray(4).also { input.readFully(it) } else null
+            val payload = ByteArray(len)
+            if (len > 0) {
+                input.readFully(payload)
+            }
+            if (mask != null) {
+                for (i in payload.indices) {
+                    payload[i] = (payload[i].toInt() xor mask[i and 3].toInt()).toByte()
+                }
+            }
+            return Pair(opcode, payload)
+        }
+
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { serverSocket ->
+            val port = serverSocket.localPort
+            val serverThread = Thread {
+                val deflater = Deflater()
+                try {
+                    serverSocket.soTimeout = 5_000
+                    serverSocket.accept().use { socket ->
+                        socket.soTimeout = 5_000
+                        val input = DataInputStream(socket.getInputStream())
+                        val out = socket.getOutputStream()
+
+                        val headerBuf = ByteArrayOutputStream()
+                        var wsKey: String? = null
+                        while (true) {
+                            val b = input.read()
+                            if (b == -1) break
+                            headerBuf.write(b)
+                            val str = headerBuf.toString(StandardCharsets.ISO_8859_1)
+                            if (str.endsWith("\r\n\r\n")) {
+                                for (line in str.split("\r\n")) {
+                                    if (line.startsWith("Sec-WebSocket-Key:", ignoreCase = true)) {
+                                        wsKey = line.substringAfter(":").trim()
+                                    }
+                                }
+                                break
+                            }
+                        }
+
+                        val key = requireNotNull(wsKey) { "Missing Sec-WebSocket-Key header" }
+                        val sha1 = MessageDigest.getInstance("SHA-1")
+                            .digest((key + wsGuid).toByteArray(StandardCharsets.UTF_8))
+                        val accept = Base64.getEncoder().encodeToString(sha1)
+                        val upgrade = "HTTP/1.1 101 Switching Protocols\r\n" +
+                            "Upgrade: websocket\r\n" +
+                            "Connection: Upgrade\r\n" +
+                            "Sec-WebSocket-Accept: $accept\r\n\r\n"
+                        out.write(upgrade.toByteArray(StandardCharsets.ISO_8859_1))
+                        out.flush()
+
+                        sendZlibJson(out, deflater, """{"op":10,"d":{"heartbeat_interval":45000}}""")
+
+                        val (identOp, identBytes) = readWsFrame(input)
+                        if (identOp == 0x1) {
+                            receivedPayloads.add(VeiledJson.parseObject(String(identBytes, StandardCharsets.UTF_8)))
+                        }
+
+                        sendZlibJson(
+                            out,
+                            deflater,
+                            """{"op":0,"s":1,"t":"READY","d":{"v":10,"session_id":"sess-kt-live-1","resume_gateway_url":"wss://gateway.veiled.lol"}}""",
+                        )
+
+                        val (hbOp, hbBytes) = readWsFrame(input)
+                        if (hbOp == 0x1) {
+                            receivedPayloads.add(VeiledJson.parseObject(String(hbBytes, StandardCharsets.UTF_8)))
+                        }
+
+                        sendZlibJson(out, deflater, """{"op":11}""")
+
+                        val (closeOp, closeBytes) = readWsFrame(input)
+                        if (closeOp == 0x8) {
+                            val code = if (closeBytes.size >= 2) {
+                                ((closeBytes[0].toInt() and 0xFF) shl 8) or (closeBytes[1].toInt() and 0xFF)
+                            } else {
+                                1000
+                            }
+                            receivedCloseCode.set(code)
+                            writeWsFrame(out, 0x8, byteArrayOf((code ushr 8).toByte(), (code and 0xFF).toByte()))
+                        }
+                    }
+                } finally {
+                    deflater.end()
+                    serverDone.countDown()
+                }
+            }
+            serverThread.isDaemon = true
+            serverThread.start()
+
+            val readyLatch = CountDownLatch(1)
+            val ackLatch = CountDownLatch(1)
+            val readySession = AtomicReference<String?>(null)
+
+            val wsUrl = "ws://127.0.0.1:$port/?v=10&encoding=json&compress=zlib-stream"
+            VeiledGatewayClient("gw-kt-token", 513, wsUrl).use { gateway ->
+                gateway.onDispatch { event, data ->
+                    if (event == "READY") {
+                        readySession.set(data["session_id"] as? String)
+                        readyLatch.countDown()
+                    }
+                }
+                gateway.onHeartbeatAck {
+                    ackLatch.countDown()
+                }
+
+                gateway.connect().get(5, TimeUnit.SECONDS)
+                assertTrue(readyLatch.await(5, TimeUnit.SECONDS), "Expected READY dispatch")
+                assertEquals("sess-kt-live-1", readySession.get())
+                assertEquals("sess-kt-live-1", gateway.sessionId)
+                assertEquals(1L, gateway.sequence)
+                assertEquals(45_000L, gateway.heartbeatIntervalMs)
+
+                gateway.sendHeartbeat().get(5, TimeUnit.SECONDS)
+                assertTrue(ackLatch.await(5, TimeUnit.SECONDS), "Expected HEARTBEAT_ACK")
+                assertEquals(1, gateway.heartbeatAckCount)
+            }
+
+            assertTrue(serverDone.await(5, TimeUnit.SECONDS), "Loopback gateway server did not finish cleanly")
+            assertEquals(2, receivedPayloads.size)
+            assertEquals(2L, (receivedPayloads[0]["op"] as Number).toLong())
+            assertEquals("gw-kt-token", (receivedPayloads[0]["d"] as Map<*, *>)["token"])
+            assertEquals(1L, (receivedPayloads[1]["op"] as Number).toLong())
+            assertEquals(1L, (receivedPayloads[1]["d"] as Number).toLong())
+            assertEquals(1000, receivedCloseCode.get())
         }
     }
 }
