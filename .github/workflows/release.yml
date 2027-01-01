@@ -26,8 +26,12 @@ jobs:
         with:
           gradle-version: '9.5.0'
 
-      - name: Build JAR and Sources
-        run: gradle clean build --no-daemon
+      - name: Check and Build JAR, Sources, and Javadoc
+        run: gradle clean check build --no-daemon
+
+      - name: Generate SHA-256 Checksums
+        run: |
+          (cd build/libs && sha256sum veiled-kt-*.jar > SHA256SUMS.txt)
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -35,3 +39,4 @@ jobs:
           generate_release_notes: true
           files: |
             build/libs/veiled-kt-*.jar
+            build/libs/SHA256SUMS.txt
